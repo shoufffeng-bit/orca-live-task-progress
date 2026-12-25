@@ -127,6 +127,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let ticking = false
   let lastPublishedEmpty = true
   let lastDownloadRefresh = 0
+  let lastRefreshedDownloadId: string | undefined
   let sequence = 0
 
   const cleanup = (item: CleanupItem): void => {
@@ -170,9 +171,15 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     lastDownloadRefresh = now
     const candidates = [...tasks.values()]
       .filter(task => task.kind === 'download' && task.terminalId !== undefined && task.terminalId !== '')
-      .sort((left, right) => right.startedAt - left.startedAt)
-      .slice(0, MAX_REFRESHED_TASKS)
-    await Promise.all(candidates.map(async (task) => {
+      .sort((left, right) => left.startedAt - right.startedAt)
+    const previousIndex = candidates.findIndex(task => task.id === lastRefreshedDownloadId)
+    const startIndex = previousIndex < 0 ? 0 : (previousIndex + 1) % candidates.length
+    const refreshCount = Math.min(MAX_REFRESHED_TASKS, candidates.length)
+    const selected = Array.from({ length: refreshCount }, (_, index) =>
+      candidates[(startIndex + index) % candidates.length]
+    )
+    lastRefreshedDownloadId = selected.at(-1)?.id
+    await Promise.all(selected.map(async (task) => {
       if (task.terminalId === undefined) return
       try {
         const answer = await orca.host.call('terminal.read', { terminalId: task.terminalId, maxLines: 60 })

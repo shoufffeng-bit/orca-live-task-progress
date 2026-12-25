@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "live-task-progress",
   "name": "Live Task Progress",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Live progress, ETA and terminal output for long-running agent tasks in Orca.",
   "engines": {
     "orca": ">=1.4.300"

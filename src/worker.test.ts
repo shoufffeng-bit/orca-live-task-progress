@@ -138,6 +138,41 @@ test('reads wait and download progress, returns output and sends Ctrl+C to stop'
   assert.deepEqual(worker.refusals, [])
 })
 
+test('refreshes every concurrent download across bounded batches', async () => {
+  const host = mockHost({
+    settings: { appearAfterMs: 0 },
+    results: { 'terminal.read': { lines: ['model.bin 40%'], truncated: false } }
+  })
+  const worker = await start(host)
+  const realNow = Date.now
+  let now = realNow()
+  Date.now = () => now
+  try {
+    for (let index = 0; index < 12; index++) {
+      await worker.hooks.fire('agent.tool.before', {
+        agent: 'claude',
+        workspaceId: 'workspace-1',
+        terminalId: `download-terminal-${index}`,
+        tool: 'download_file',
+        callId: `download-${index}`,
+        input: { url: `https://example.org/model-${index}.bin`, path: `model-${index}.bin` }
+      })
+    }
+
+    await worker.request('tasks.list')
+    now += 1001
+    await worker.request('tasks.list')
+  } finally {
+    Date.now = realNow
+  }
+
+  const terminalIds = host.callsOf('terminal.read').map(call =>
+    (call as { terminalId: string }).terminalId
+  )
+  assert.equal(new Set(terminalIds).size, 12)
+  assert.deepEqual(worker.refusals, [])
+})
+
 test('keeps background tasks after the tool returns, allows dismiss, and cleans foreground orphans', async () => {
   const host = mockHost({ settings: { appearAfterMs: 0 } })
   const worker = await start(host)
