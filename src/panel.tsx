@@ -172,7 +172,9 @@ function TaskCard(props: { task: TaskView; zh: boolean }): ReturnType<typeof Box
   const currentOutput = read(output)
   const armed = read(stopArmed) === task.id
   const stopping = read(pendingStop) === task.id
-  const progressValue = task.variant === 'indeterminate' ? undefined : Math.round(task.fill * 100)
+  const progressValue = task.variant === 'indeterminate'
+    ? Math.max(8, Math.round(task.fill * 100))
+    : Math.round(task.fill * 100)
 
   return (
     <Box border radius="md" padding="sm" background="card" gap="sm">

@@ -152,10 +152,13 @@ test('builds measured and estimated progress views', () => {
   assert.equal(wait.variant, 'estimated')
   assert.equal(wait.remainingSeconds, 20)
 
-  const chat = buildTaskView(task({ chat: true, terminalId: undefined }), now)
+  const chat = buildTaskView(task({ chat: true, terminalId: undefined, estimateSeconds: undefined }), now)
   assert.equal(chat.chat, true)
   assert.equal(chat.canStop, false)
   assert.equal(chat.canShowOutput, false)
+  assert.equal(chat.variant, 'indeterminate')
+  assert.ok(chat.fill > 0, 'indeterminate tasks keep a visible fill')
+  assert.ok(chat.fill <= 0.9)
 })
 
 test('formats clocks and duration labels', () => {

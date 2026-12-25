@@ -141,6 +141,9 @@ test('renders a Chat agent without terminal output or stop actions', async () =>
 
   assert.ok(view.find({ text: /Codex Chat/ }))
   assert.ok(view.find({ text: 'Chat' }))
+  const progress = view.find({ type: 'Progress' })
+  assert.ok(progress, 'chat task renders a progress bar')
+  assert.ok(typeof progress.props.value === 'number' && progress.props.value > 0, 'chat progress bar has a visible value')
   assert.equal(view.find({ text: '查看输出' }), null)
   assert.equal(view.find({ text: '停止' }), null)
   assert.deepEqual(view.errors, [])

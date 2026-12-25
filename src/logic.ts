@@ -444,6 +444,9 @@ export function buildTaskView(task: TaskRecord, now: number): TaskView {
       } else {
         remainingSeconds = Math.max(0, Math.ceil(estimateSeconds - elapsedSeconds))
       }
+    } else {
+      // Keep indeterminate bars visible: creep from 8% toward 90% as the task runs.
+      fill = Math.min(0.9, 0.08 + (elapsedSeconds / 600) * 0.82)
     }
   }
 

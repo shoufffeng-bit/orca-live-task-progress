@@ -12,7 +12,7 @@
 - 解析等待时长（`等待 30 秒`、`sleep 30`、`Start-Sleep -Seconds 30`），显示已用、剩余或超时；
 - 识别下载类工具调用和 `curl` / `wget` / `Invoke-WebRequest` 等命令，从终端输出解析百分比、字节比、预计总时长和停滞提示；
 - 并发下载超过 8 个时按批次轮换刷新终端输出，避免较早启动的下载长期得不到进度更新；
-- 无终端的 Codex Chat 等结构化对话通过 `agents.list` 显示运行状态和已用时间，结束后自动移除；Chat 卡片不提供终端输出或停止按钮；
+- 无终端的 Codex Chat 等结构化对话通过 `agents.list` 显示运行状态、已用时间和可见进度条，结束后自动移除；Chat 卡片不提供终端输出或停止按钮；
 - 任务超出预计时间时显示警告；
 - 在面板内展开查看实时终端输出；
 - 二次确认后向关联终端发送 Ctrl+C 停止任务；
@@ -79,7 +79,7 @@ orca plugin install "D:\orca\work\工作\orca-live-task-progress"
 - 英文：`ETA ~90s`、`ETA 2m`、`estimate 1m 30s`
 - 等待：`等待 30 秒`、`wait 1 minute`、`sleep 30`、`Start-Sleep -Seconds 30`、`timeout /t 15 /nobreak`
 
-没有 ETA 的 shell 命令仍会显示不确定进度条和已用时间，不会生成估算百分比。
+没有 ETA 的 shell 命令和 Chat 任务仍会显示可见进度条与已用时间：进度条按运行时长缓慢推进，不生成估算百分比。
 
 ## 与 DSH 原插件的适配差异
 
