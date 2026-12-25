@@ -173,6 +173,95 @@ test('refreshes every concurrent download across bounded batches', async () => {
   assert.deepEqual(worker.refusals, [])
 })
 
+test('shows working Codex Chat agents when terminal tool hooks are unavailable', async () => {
+  const now = Date.now()
+  const host = mockHost({
+    settings: { appearAfterMs: 0 },
+    results: {
+      'agents.list': {
+        agents: [
+          {
+            terminalId: null,
+            title: '然',
+            agent: 'codex',
+            state: 'working',
+            stateStartedAt: now - 12000,
+            sessionId: 'chat-1',
+            task: null
+          },
+          {
+            terminalId: 'terminal-1',
+            title: 'Terminal agent',
+            agent: 'claude',
+            state: 'working',
+            stateStartedAt: now - 5000,
+            sessionId: 'terminal-session-1',
+            task: null
+          }
+        ]
+      }
+    }
+  })
+  const worker = await start(host)
+
+  let snapshot = await worker.request('tasks.list')
+  assert.equal(snapshot.tasks.length, 1)
+  assert.equal(snapshot.tasks[0].id, 'chat:chat-1')
+  assert.equal(snapshot.tasks[0].title, 'Codex Chat · 然')
+  assert.equal(snapshot.tasks[0].chat, true)
+  assert.equal(snapshot.tasks[0].canStop, false)
+  assert.equal(snapshot.tasks[0].canShowOutput, false)
+  assert.ok(snapshot.tasks[0].elapsedSeconds >= 11)
+
+  const status = host.callsOf('statusBar.update').at(-1) as {
+    text?: string
+    visible?: boolean
+  }
+  assert.equal(status.visible, true)
+  assert.match(status.text ?? '', /Codex Chat · 然/)
+
+  host.respond('agents.list', { agents: [] })
+  snapshot = await worker.request('tasks.list')
+  assert.equal(snapshot.tasks.length, 0)
+  assert.deepEqual(worker.refusals, [])
+})
+
+test('keeps dismissed Chat tasks hidden until the chat stops working', async () => {
+  const now = Date.now()
+  const active = {
+    agents: [
+      {
+        terminalId: null,
+        title: 'Long chat',
+        agent: 'codex',
+        state: 'working',
+        stateStartedAt: now - 5000,
+        sessionId: 'chat-dismiss',
+        task: null
+      }
+    ]
+  }
+  const host = mockHost({
+    settings: { appearAfterMs: 0 },
+    results: { 'agents.list': active }
+  })
+  const worker = await start(host)
+
+  let snapshot = await worker.request('tasks.list')
+  assert.equal(snapshot.tasks.length, 1)
+  const dismissed = await worker.request('tasks.dismiss', { taskId: 'chat:chat-dismiss' })
+  assert.equal(dismissed.ok, true)
+  snapshot = await worker.request('tasks.list')
+  assert.equal(snapshot.tasks.length, 0)
+
+  host.respond('agents.list', { agents: [] })
+  await worker.request('tasks.list')
+  host.respond('agents.list', active)
+  snapshot = await worker.request('tasks.list')
+  assert.equal(snapshot.tasks.length, 1)
+  assert.deepEqual(worker.refusals, [])
+})
+
 test('keeps background tasks after the tool returns, allows dismiss, and cleans foreground orphans', async () => {
   const host = mockHost({ settings: { appearAfterMs: 0 } })
   const worker = await start(host)

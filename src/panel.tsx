@@ -182,6 +182,7 @@ function TaskCard(props: { task: TaskView; zh: boolean }): ReturnType<typeof Box
         </Box>
         {task.kind === 'wait' ? <Badge tone="neutral">{zh ? '等待' : 'wait'}</Badge> : null}
         {task.kind === 'download' ? <Badge tone="neutral">{zh ? '下载' : 'download'}</Badge> : null}
+        {task.chat === true ? <Badge tone="neutral">Chat</Badge> : null}
         {task.background ? <Badge tone="neutral">{zh ? '后台' : 'background'}</Badge> : null}
         {task.estimated ? <Badge tone="neutral">{zh ? '估算' : 'estimated'}</Badge> : null}
         {task.status === 'stopping' ? <Badge tone="warning">{zh ? '停止中' : 'stopping'}</Badge> : null}
@@ -190,14 +191,16 @@ function TaskCard(props: { task: TaskView; zh: boolean }): ReturnType<typeof Box
       <Progress label={`${title} · ${detail}`} labelHidden value={progressValue} />
       <Text size="sm" muted>{detail}</Text>
       <Row gap="xs" align="center" wrap>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={isExpanded ? 'collapse' : 'expand'}
-          onPress={() => toggleOutput(task.id)}
-        >
-          {isExpanded ? (zh ? '收起' : 'Hide') : (zh ? '查看输出' : 'View output')}
-        </Button>
+        {task.canShowOutput ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={isExpanded ? 'collapse' : 'expand'}
+            onPress={() => toggleOutput(task.id)}
+          >
+            {isExpanded ? (zh ? '收起' : 'Hide') : (zh ? '查看输出' : 'View output')}
+          </Button>
+        ) : null}
         {task.canStop ? (
           <Button
             size="sm"

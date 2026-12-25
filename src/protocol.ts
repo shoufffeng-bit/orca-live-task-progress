@@ -33,6 +33,7 @@ export interface TaskView {
   background: boolean
   canStop: boolean
   canShowOutput: boolean
+  chat?: boolean
 }
 
 export interface TasksSnapshot {

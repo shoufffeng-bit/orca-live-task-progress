@@ -151,6 +151,11 @@ test('builds measured and estimated progress views', () => {
   }), now)
   assert.equal(wait.variant, 'estimated')
   assert.equal(wait.remainingSeconds, 20)
+
+  const chat = buildTaskView(task({ chat: true, terminalId: undefined }), now)
+  assert.equal(chat.chat, true)
+  assert.equal(chat.canStop, false)
+  assert.equal(chat.canShowOutput, false)
 })
 
 test('formats clocks and duration labels', () => {

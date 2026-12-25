@@ -18,6 +18,7 @@ const MAX_OUTPUT_BYTES = 12 * 1024
 const MAX_CACHED_OUTPUT_BYTES = 8 * 1024
 const MAX_REFRESHED_TASKS = 8
 const DOWNLOAD_REFRESH_MS = 1000
+const AGENT_REFRESH_MS = 2000
 
 const activeCleanups = new Set<() => void>()
 
@@ -91,6 +92,7 @@ function isTaskRecord(value: unknown): value is TaskRecord {
     && typeof record.output === 'string'
     && typeof record.command === 'string'
     && typeof record.description === 'string'
+    && (record.chat === undefined || typeof record.chat === 'boolean')
 }
 
 function normalizeLoadedTask(value: unknown): TaskRecord | undefined {
@@ -115,7 +117,8 @@ function normalizeLoadedTask(value: unknown): TaskRecord | undefined {
     detached: value.detached,
     status: value.status,
     statusChangedAt: typeof value.statusChangedAt === 'number' ? value.statusChangedAt : undefined,
-    output: value.output
+    output: value.output,
+    ...(value.chat === true ? { chat: true } : {})
   }
 }
 
@@ -128,7 +131,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let lastPublishedEmpty = true
   let lastDownloadRefresh = 0
   let lastRefreshedDownloadId: string | undefined
+  let lastAgentRefresh = 0
+  let refreshingAgents = false
   let sequence = 0
+  const dismissedChatIds = new Set<string>()
 
   const cleanup = (item: CleanupItem): void => {
     cleanups.push(item)
@@ -144,7 +150,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   const persist = async (): Promise<void> => {
     try {
-      const value = JSON.parse(JSON.stringify([...tasks.values()]))
+      const value = JSON.parse(JSON.stringify(
+        [...tasks.values()].filter(task => task.chat !== true)
+      ))
       await orca.storage.set(TASKS_KEY, value)
     } catch (error) {
       orca.log(`Live Task Progress: could not save tasks: ${errorMessage(error)}`)
@@ -301,6 +309,81 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     lastPublishedEmpty = snapshot.totalActive === 0
   }
 
+  const refreshAgentTasks = async (force = false): Promise<boolean> => {
+    const now = Date.now()
+    if (refreshingAgents || (!force && now - lastAgentRefresh < AGENT_REFRESH_MS)) return false
+    refreshingAgents = true
+    lastAgentRefresh = now
+    try {
+      const answer = await orca.host.call('agents.list')
+      const activeIds = new Set<string>()
+      let changed = false
+      for (const entry of answer.agents) {
+        if (entry.state !== 'working') continue
+        if (entry.terminalId !== null && entry.terminalId !== '') continue
+        const sessionId = entry.sessionId?.trim() ?? ''
+        const startedAt = Number.isFinite(entry.stateStartedAt) && entry.stateStartedAt > 0
+          ? entry.stateStartedAt
+          : now
+        const id = sessionId !== ''
+          ? `chat:${sessionId}`
+          : `chat:${entry.agent ?? 'agent'}:${entry.title ?? ''}:${startedAt}`
+        activeIds.add(id)
+        if (dismissedChatIds.has(id)) continue
+
+        const agentName = entry.agent?.trim() ?? ''
+        const label = agentName === ''
+          ? 'Chat'
+          : `${agentName.charAt(0).toUpperCase()}${agentName.slice(1)} Chat`
+        const taskTitle = entry.task?.title?.trim() ?? ''
+        const chatTitle = entry.title?.trim() ?? ''
+        const title = taskTitle !== '' ? taskTitle : chatTitle !== '' ? `${label} · ${chatTitle}` : label
+        const existing = tasks.get(id)
+        if (existing !== undefined) {
+          if (existing.title !== title) {
+            existing.title = title
+            existing.fullTitle = title
+            existing.description = taskTitle !== '' ? taskTitle : chatTitle
+            changed = true
+          }
+        } else {
+          tasks.set(id, {
+            id,
+            agent: agentName === '' ? 'agent' : agentName,
+            workspaceId: null,
+            tool: 'chat',
+            kind: 'command',
+            title,
+            fullTitle: title,
+            command: '',
+            description: taskTitle !== '' ? taskTitle : chatTitle,
+            startedAt,
+            background: false,
+            detached: false,
+            status: 'running',
+            output: '',
+            chat: true
+          })
+          changed = true
+        }
+      }
+      for (const taskId of [...dismissedChatIds]) {
+        if (!activeIds.has(taskId)) dismissedChatIds.delete(taskId)
+      }
+      for (const [id, task] of tasks) {
+        if (task.chat === true && !activeIds.has(id)) {
+          tasks.delete(id)
+          changed = true
+        }
+      }
+      return changed
+    } catch {
+      return false
+    } finally {
+      refreshingAgents = false
+    }
+  }
+
   const idForCall = (event: { agent: string; workspaceId: string | null; terminalId?: string; tool: string; callId?: string }): string => {
     if (event.callId !== undefined && event.callId !== '') {
       return `${event.terminalId ?? event.workspaceId ?? 'global'}:${event.tool}:${event.callId}`
@@ -325,6 +408,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     let matched: TaskRecord | undefined
     let fallback: TaskRecord | undefined
     for (const task of tasks.values()) {
+      if (task.chat === true) continue
       if (task.tool !== event.tool) continue
       if ((task.terminalId ?? '') !== (event.terminalId ?? '')) continue
       if (task.agent !== event.agent && task.agent !== '') continue
@@ -364,6 +448,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     for (const item of stored) {
       const task = normalizeLoadedTask(item)
       if (task === undefined) continue
+      if (task.chat === true) continue
       if (now - task.startedAt > MAX_TASK_AGE_MS) continue
       if (task.status === 'stopping' && task.statusChangedAt !== undefined && now - task.statusChangedAt > STOP_GRACE_MS) continue
       tasks.set(task.id, task)
@@ -371,7 +456,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   cleanup(orca.events.on('agent.status.changed', async (event) => {
-    if (event.terminalId === undefined || event.terminalId === '') return
+    if (event.terminalId === undefined || event.terminalId === '') {
+      if (await refreshAgentTasks(true)) await publish()
+      return
+    }
     let changed = false
     for (const [id, task] of tasks) {
       if (task.terminalId !== event.terminalId) continue
@@ -385,6 +473,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       await publish()
     }
   }))
+
+  await refreshAgentTasks(true)
 
   cleanup(orca.hooks.on('agent.tool.before', async (event) => {
     const info = classifyCall(event.tool, event.input)
@@ -448,6 +538,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }))
 
   orca.panels.handle('tasks.list', async () => {
+    await refreshAgentTasks(true)
     await refreshDownloadOutputs()
     return buildSnapshot()
   })
@@ -486,8 +577,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   })
 
   orca.panels.handle('tasks.dismiss', async ({ taskId }) => {
+    const task = tasks.get(taskId)
     const removed = tasks.delete(taskId)
     if (removed) {
+      if (task?.chat === true) dismissedChatIds.add(taskId)
       await persist()
       await publish()
     }
@@ -512,8 +605,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         }
       }
       await refreshDownloadOutputs()
+      const agentChanged = await refreshAgentTasks()
       if (changed) await persist()
-      if (tasks.size > 0 || !lastPublishedEmpty) await publish()
+      if (changed || agentChanged || tasks.size > 0 || !lastPublishedEmpty) await publish()
     } finally {
       ticking = false
     }
@@ -537,5 +631,5 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
   activeCleanups.add(workerCleanup)
 
-  await updateStatusBar(buildSnapshot())
+  await publish()
 }

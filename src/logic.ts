@@ -38,6 +38,7 @@ export interface TaskRecord {
   status: TaskStatus
   statusChangedAt?: number
   output: string
+  chat?: boolean
 }
 
 export interface DownloadProgress {
@@ -464,6 +465,7 @@ export function buildTaskView(task: TaskRecord, now: number): TaskView {
     canStop: task.status === 'running' && task.terminalId !== undefined && task.terminalId !== '',
     canShowOutput: task.terminalId !== undefined && task.terminalId !== ''
   }
+  if (task.chat === true) view.chat = true
   if (estimateSeconds !== undefined) view.estimateSeconds = estimateSeconds
   if (remainingSeconds !== undefined) view.remainingSeconds = remainingSeconds
   if (overrunSeconds !== undefined) view.overrunSeconds = overrunSeconds

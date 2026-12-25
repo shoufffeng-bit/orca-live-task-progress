@@ -112,3 +112,37 @@ test('renders every concurrent task instead of limiting the list', async () => {
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
 })
+
+test('renders a Chat agent without terminal output or stop actions', async () => {
+  const base = task()
+  delete (base as Partial<TaskView>).terminalId
+  delete (base as Partial<TaskView>).estimateSeconds
+  delete (base as Partial<TaskView>).remainingSeconds
+  const chatTask: TaskView = {
+    ...base,
+    id: 'chat-1',
+    title: 'Codex Chat · 然',
+    chat: true,
+    fill: 0,
+    variant: 'indeterminate',
+    estimated: false,
+    canStop: false,
+    canShowOutput: false
+  }
+  const snapshot: TasksSnapshot = {
+    tasks: [chatTask],
+    totalActive: 1,
+    hiddenCount: 0,
+    appearAfterMs: 0,
+    now: Date.now()
+  }
+  const host = mockHost({ requests: { 'tasks.list': () => snapshot } })
+  view = await mount(panel, { host, locale: 'zh-CN' })
+
+  assert.ok(view.find({ text: /Codex Chat/ }))
+  assert.ok(view.find({ text: 'Chat' }))
+  assert.equal(view.find({ text: '查看输出' }), null)
+  assert.equal(view.find({ text: '停止' }), null)
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+})
