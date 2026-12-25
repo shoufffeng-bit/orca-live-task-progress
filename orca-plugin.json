@@ -1,0 +1,84 @@
+{
+  "manifestVersion": 2,
+  "id": "live-task-progress",
+  "name": "Live Task Progress",
+  "version": "0.3.0",
+  "description": "Live progress, ETA and terminal output for long-running agent tasks in Orca.",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "tasks",
+        "title": "Live Task Progress",
+        "icon": "activity",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" }
+    ],
+    "hooks": [
+      { "event": "agent.tool.before" },
+      { "event": "agent.tool.after" },
+      { "event": "agent.prompt.before" }
+    ],
+    "settings": [
+      {
+        "key": "appearAfterMs",
+        "title": "显示阈值（毫秒）",
+        "description": "任务运行满多久后显示在面板和状态栏中。当前默认 0 毫秒（立即显示），可改为 10000 等阈值只显示更长的任务。",
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 3600000
+      },
+      {
+        "key": "requireEstimate",
+        "title": "严格模式：长命令必须提供预计耗时",
+        "description": "开启后，超时时间大于显示阈值或后台运行的 shell 命令如果没有在 description 中提供 ETA 或可识别的等待时长，会被拒绝。仅对支持等待 hook 的 agent 生效（如 Claude Code）。",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "suggestEstimate",
+        "title": "在 Orca 提交的提示词中补充 ETA 约定",
+        "description": "在 agent 启动或编排提示词末尾追加一行 ETA 写法建议。不会修改你在聊天里直接输入的消息。",
+        "type": "boolean",
+        "default": true
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "live-task-progress",
+        "text": "Live Task Progress",
+        "icon": "activity",
+        "tone": "neutral",
+        "tooltip": "Live Task Progress",
+        "alignment": "left"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "terminal:send"
+    }
+  ]
+}
